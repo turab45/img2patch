@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Patcher & Cropper</title>
+    <!-- Load JSZip for downloading all patches at once -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #1e1e2e;
+            --bg-panel: #2a2a3c;
+            --accent: #f39c12; /* Orange accent */
+            --text-main: #ecf0f1;
+            --text-muted: #bdc3c7;
+            --border: #444;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header {
+            background-color: var(--bg-panel);
+            padding: 0 20px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h1 { font-size: 1.2rem; display: flex; align-items: center; gap: 10px; margin: 0; }
+        h1 svg { fill: var(--accent); }
+
+        /* Layout */
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar Controls */
+        .sidebar {
+            width: 280px;
+            background-color: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-group {
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #3a3a4c;
+        }
+
+        .control-group h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        label { display: block; margin-bottom: 5px; font-size: 0.85rem; color: var(--text-muted); }
+        
+        input[type="number"], input[type="text"] {
+            width: 100%;
+            background: #1a1a24;
+            border: 1px solid #555;
+            color: white;
+            padding: 8px;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.2s;
+            background-color: #444;
+            color: white;
+            margin-top: 5px;
+        }
+
+        .btn:hover { background-color: #555; }
+        
+        .btn-primary { background-color: var(--accent); color: #1e1e2e; }
+        .btn-primary:hover { background-color: #d68910; }
+
+        .btn-upload {
+            background: #3498db;
+            color: white;
+            text-align: center;
+            display: block;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn-upload:hover { background: #2980b9; }
+
+        /* Main Preview Area */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            gap: 20px;
+            overflow-y: auto;
+        }
+
+        .preview-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #151520;
+            border-radius: 8px;
+            padding: 20px;
+            align-items: center;
+            justify-content: center;
+            border: 1px dashed #444;
+            min-height: 300px;
+            position: relative;
+        }
+
+        #sourceImage {
+            max-width: 100%;
+            max-height: 400px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            display: none;
+        }
+
+        .placeholder-text {
+            color: #555;
+            text-align: center;
+        }
+
+        /* Results Gallery */
+        .results-section {
+            flex: 1;
+            background: #151520;
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .patch-card {
+            background: black;
+            border: 1px solid #333;
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+            aspect-ratio: 1;
+            transition: transform 0.2s;
+        }
+        
+        .patch-card:hover {
+            transform: scale(1.05);
+            border-color: var(--accent);
+            z-index: 10;
+        }
+
+        .patch-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        .patch-info {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: rgba(0,0,0,0.7);
+            font-size: 10px;
+            padding: 2px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .patch-card:hover .patch-info { opacity: 1; }
+
+        /* Hidden Canvas for processing */
+        #processCanvas { display: none; }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>
+        <svg width="24" height="24" viewBox="0 0 24 24">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/>
+        </svg>
+        PatchGenerator
+    </h1>
+    <div id="stats" style="font-size: 0.9rem; color: #aaa;"></div>
+</header>
+
+<div class="container">
+    <div class="sidebar">
+        <!-- Upload -->
+        <div class="control-group">
+            <label for="fileInput" class="btn-upload">📁 Upload Image</label>
+            <input type="file" id="fileInput" accept="image/*">
+        </div>
+
+        <!-- Mode 1: Grid Split -->
+        <div class="control-group">
+            <h3>Grid Split</h3>
+            <label>Rows</label>
+            <input type="number" id="gridRows" value="3" min="1">
+            <label>Columns</label>
+            <input type="number" id="gridCols" value="3" min="1">
+            <button class="btn btn-primary" onclick="generateGrid()">Split into Grid</button>
+        </div>
+
+        <!-- Mode 2: Random Crops -->
+        <div class="control-group">
+            <h3>Random Crops</h3>
+            <label>Patch Width (px)</label>
+            <input type="number" id="cropWidth" value="128" min="16">
+            <label>Patch Height (px)</label>
+            <input type="number" id="cropHeight" value="128" min="16">
+            <label>Number of Patches</label>
+            <input type="number" id="cropCount" value="10" min="1">
+            <button class="btn btn-primary" onclick="generateRandom()">Generate Random</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- Preview -->
+        <div class="preview-section">
+            <div id="placeholder" class="placeholder-text">
+                <svg width="64" height="64" fill="#333" viewBox="0 0 24 24">
+                    <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                </svg>
+                <p>No image loaded</p>
+            </div>
+            <img id="sourceImage" alt="Source">
+        </div>
+
+        <!-- Results -->
+        <div class="results-section">
+            <div class="results-header">
+                <h3>Generated Patches</h3>
+                <button class="btn" style="width: auto; background: #27ae60;" onclick="downloadAll()" id="dlBtn" disabled>Download All (.zip)</button>
+            </div>
+            <div class="gallery" id="gallery">
+                <!-- Patches go here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<canvas id="processCanvas"></canvas>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const sourceImage = document.getElementById('sourceImage');
+    const placeholder = document.getElementById('placeholder');
+    const canvas = document.getElementById('processCanvas');
+    const ctx = canvas.getContext('2d');
+    const gallery = document.getElementById('gallery');
+    const dlBtn = document.getElementById('dlBtn');
+    const stats = document.getElementById('stats');
+
+    let currentPatches = []; // Stores {blob, name}
+
+    fileInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            sourceImage.onload = function() {
+                // Image loaded
+                placeholder.style.display = 'none';
+                sourceImage.style.display = 'block';
+                
+                // Set canvas size to match image
+                canvas.width = sourceImage.naturalWidth;
+                canvas.height = sourceImage.naturalHeight;
+                ctx.drawImage(sourceImage, 0, 0);
+                
+                stats.innerText = `Size: ${sourceImage.naturalWidth} x ${sourceImage.naturalHeight} px`;
+                
+                // Reset gallery
+                gallery.innerHTML = '';
+                currentPatches = [];
+                dlBtn.disabled = true;
+            }
+            sourceImage.src = event.target.result;
+        }
+        reader.readAsDataURL(file);
+    });
+
+    async function generateGrid() {
+        if(!checkImage()) return;
+
+        const rows = parseInt(document.getElementById('gridRows').value);
+        const cols = parseInt(document.getElementById('gridCols').value);
+        
+        clearGallery();
+
+        const patchW = Math.floor(canvas.width / cols);
+        const patchH = Math.floor(canvas.height / rows);
+
+        for(let r=0; r<rows; r++) {
+            for(let c=0; c<cols; c++) {
+                const x = c * patchW;
+                const y = r * patchH;
+                
+                const patchData = ctx.getImageData(x, y, patchW, patchH);
+                const name = `grid_r${r}_c${c}.png`;
+                
+                await createPatchFromData(patchData, patchW, patchH, name);
+            }
+        }
+        dlBtn.disabled = false;
+    }
+
+    async function generateRandom() {
+        if(!checkImage()) return;
+
+        const width = parseInt(document.getElementById('cropWidth').value);
+        const height = parseInt(document.getElementById('cropHeight').value);
+        const count = parseInt(document.getElementById('cropCount').value);
+
+        if(width > canvas.width || height > canvas.height) {
+            alert("Crop size is larger than the image!");
+            return;
+        }
+
+        clearGallery();
+
+        for(let i=0; i<count; i++) {
+            const x = Math.floor(Math.random() * (canvas.width - width));
+            const y = Math.floor(Math.random() * (canvas.height - height));
+            
+            const patchData = ctx.getImageData(x, y, width, height);
+            const name = `crop_${i}_x${x}_y${y}.png`;
+            
+            await createPatchFromData(patchData, width, height, name);
+        }
+        dlBtn.disabled = false;
+    }
+
+    function checkImage() {
+        if(sourceImage.style.display === 'none') {
+            alert("Please upload an image first.");
+            return false;
+        }
+        return true;
+    }
+
+    function clearGallery() {
+        gallery.innerHTML = '';
+        currentPatches = [];
+    }
+
+    function createPatchFromData(imgData, w, h, name) {
+        return new Promise((resolve) => {
+            // Create a temp canvas to convert ImageData to DataURL/Blob
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = w;
+            tempCanvas.height = h;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.putImageData(imgData, 0, 0);
+
+            tempCanvas.toBlob((blob) => {
+                const url = URL.createObjectURL(blob);
+                
+                // UI Element
+                const card = document.createElement('div');
+                card.className = 'patch-card';
+                card.innerHTML = `
+                    <img src="${url}">
+                    <div class="patch-info">${w}x${h}</div>
+                `;
+                
+                // Click to download single
+                card.title = "Click to download this patch";
+                card.onclick = () => saveAs(blob, name);
+
+                gallery.appendChild(card);
+                
+                // Store for bulk download
+                currentPatches.push({ blob: blob, name: name });
+                resolve();
+            });
+        });
+    }
+
+    function downloadAll() {
+        if(currentPatches.length === 0) return;
+
+        const zip = new JSZip();
+        const folder = zip.folder("patches");
+
+        currentPatches.forEach(p => {
+            folder.file(p.name, p.blob);
+        });
+
+        zip.generateAsync({type:"blob"})
+        .then(function(content) {
+            saveAs(content, "patches.zip");
+        });
+    }
+</script>
+
+</body>
+</html>
